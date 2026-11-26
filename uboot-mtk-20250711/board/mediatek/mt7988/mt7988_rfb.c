@@ -1,3 +1,4 @@
+#include <env.h>
 // SPDX-License-Identifier: GPL-2.0
 /*
  * Copyright (C) 2022 MediaTek Inc.
@@ -24,6 +25,14 @@ int board_init(void)
 #define	MT7988_BOOT_EMMC	2
 #define	MT7988_BOOT_SNFI_NAND	3
 
+/* A/B: 让 chosen/rootdisk 指向当前槽的分区，否则 fitblk 的 overlay 会写到 A 槽 */
+static bool ab_slot_b(void)
+{
+	const char *slot = env_get("active_slot");
+
+	return slot && !strcmp(slot, "b");
+}
+
 const char *mtk_board_rootdisk(void)
 {
 	switch ((readl(0x1001f6f0) & 0xc00) >> 10) {
@@ -34,10 +43,10 @@ const char *mtk_board_rootdisk(void)
 		return "spim-nand";
 
 	case MT7988_BOOT_EMMC:
-		return "emmc";
+		return ab_slot_b() ? "emmc-b" : "emmc-a";
 
 	case MT7988_BOOT_SNFI_NAND:
-		return "sd";
+		return ab_slot_b() ? "sd-b" : "sd-a";
 
 	default:
 		return "";

@@ -51,8 +51,18 @@ int ft_system_setup(void *blob, struct bd_info *bd)
 		return 0;
 
 	media_handle_p = fdt_getprop(blob, chosen, media, &len);
-	if (media_handle_p <= 0 || len != 4)
-		return 0;
+	if (media_handle_p <= 0 || len != 4) {
+		/* A/B：DT 里没有 rootdisk-<media>-a/-b 时回退到 rootdisk-<media>
+		 * ab_fallback: 保证非 A/B 的 DTB 或旧版镜像仍能启动 */
+		size_t mlen = strlen(media);
+
+		if (mlen > 2 && media[mlen - 2] == '-') {
+			media[mlen - 2] = '\0';
+			media_handle_p = fdt_getprop(blob, chosen, media, &len);
+		}
+		if (media_handle_p <= 0 || len != 4)
+			return 0;
+	}
 
 	media_handle = *media_handle_p;
 	ret = fdt_setprop(blob, chosen, "rootdisk", &media_handle, sizeof(media_handle));

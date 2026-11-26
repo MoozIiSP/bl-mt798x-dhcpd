@@ -1,13 +1,25 @@
-ipaddr=192.168.1.1
+ipaddr=192.168.1.10
 serverip=192.168.1.254
 loadaddr=0x50000000
-bootargs=console=ttyS0,115200n1 pci=pcie_bus_perf root=/dev/fit0 rootwait
-bootcmd=if pstore check ; then run boot_recovery ; else run boot_sdmmc ; fi
+bootargs=console=ttyS0,115200n1 pci=pcie_bus_perf root=/dev/fit0 rootwait panic=3
+bootcmd=if button reset ; then led $bootled_rec on ; echo "*** recovery button held -> recovery ***" ; run boot_recovery ; fi ; run ab_seed ; if pstore check ; then run boot_recovery ; else run ab_boot ; fi
+active_slot=a
+bootcount=0
+bootlimit=3
+altcount=0
+upgrade_available=0
+part_slot_a=production
+part_slot_b=production_b
+ab_verify=env load && test "$active_slot" = "$ab_want_slot" && test "$altcount" = "$ab_want_altcount"
+ab_seed=if test "$envset" != 1 ; then setenv envset 1 ; saveenv ; fi
+ab_setpart=if test "$active_slot" = b ; then setenv part_default $part_slot_b ; else setenv part_default $part_slot_a ; fi
+ab_boot=run ab_setpart ; echo "*** booting slot $active_slot ($part_default) ***" ; run boot_production ; echo "*** slot $active_slot failed ***" ; reset
+altbootcmd=if test "$altcount" -ge 3 ; then echo "*** A/B exhausted - falling back to recovery ***" ; setenv upgrade_available 0 ; setenv bootcount 0 ; saveenv ; run boot_recovery ; reset ; fi ; if test "$active_slot" = b ; then setenv ab_want_slot a ; else setenv ab_want_slot b ; fi ; setexpr ab_want_altcount $altcount + 1 ; setenv active_slot $ab_want_slot ; setexpr altcount $altcount + 1 ; setenv upgrade_available 0 ; setenv bootcount 0 ; saveenv ; if run ab_verify ; then echo "*** rollback -> slot $active_slot (attempt $altcount) ***" ; run ab_setpart ; run boot_production ; else echo "*** saveenv verify FAILED -> recovery ***" ; run boot_recovery ; fi ; reset
 bootconf=config-mt7988a-bananapi-bpi-r4
 bootconf_sd=mt7988a-bananapi-bpi-r4-sd
 bootconf_emmc=mt7988a-bananapi-bpi-r4-emmc
 bootconf_extra=
-bootdelay=0
+bootdelay=1
 bootfile=openwrt-mediatek-filogic-bananapi_bpi-r4-initramfs-recovery.itb
 bootfile_upg=openwrt-mediatek-filogic-bananapi_bpi-r4-squashfs-sysupgrade.itb
 bootled_pwr=green:status
@@ -35,7 +47,7 @@ boot_tftp_forever=led $bootled_rec on ; while true ; do run boot_tftp_recovery ;
 boot_tftp_production=tftpboot $loadaddr $bootfile_upg && env exists replacevol && iminfo $loadaddr && run sdmmc_write_production ; if env exists noboot ; then else bootm $loadaddr#$bootconf#$bootconf_sd#$bootconf_extra ; fi
 boot_tftp_recovery=tftpboot $loadaddr $bootfile && env exists replacevol && iminfo $loadaddr && run sdmmc_write_recovery ; if env exists noboot ; then else bootm $loadaddr#$bootconf#$bootconf_sd ; fi
 boot_tftp=tftpboot $loadaddr $bootfile && bootm $loadaddr#$bootconf#$bootconf_sd
-mmc_write_vol=imszb $loadaddr image_size && test 0x$image_size -le 0x$part_size && mmc erase 0x$part_addr 0x$image_size && mmc write $loadaddr 0x$part_addr 0x$image_size
+mmc_write_vol=imszb $loadaddr image_size && test 0x$image_size -le 0x$part_size && mmc erase 0x$part_addr 0x$part_size && mmc write $loadaddr 0x$part_addr 0x$image_size
 mmc_read_vol=mmc read $loadaddr $part_addr 0x100 && imszb $loadaddr image_size && test 0x$image_size -le 0x$part_size && mmc read $loadaddr 0x$part_addr 0x$image_size && setexpr filesize $image_size * 0x200
 part_default=production
 part_recovery=recovery

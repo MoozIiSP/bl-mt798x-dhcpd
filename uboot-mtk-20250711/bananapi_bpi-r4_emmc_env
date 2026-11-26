@@ -1,13 +1,25 @@
-ipaddr=192.168.1.1
+ipaddr=192.168.1.10
 serverip=192.168.1.254
 loadaddr=0x50000000
-bootargs=console=ttyS0,115200n1 pci=pcie_bus_perf root=/dev/fit0 rootwait
-bootcmd=if pstore check ; then run boot_recovery ; else run boot_emmc ; fi
+bootargs=console=ttyS0,115200n1 pci=pcie_bus_perf root=/dev/fit0 rootwait panic=3
+bootcmd=if button reset ; then led $bootled_rec on ; if ubi check emmc_install ; then echo "*** recovery button -> golden restore ***" ; run golden_restore ; else echo "*** recovery button held -> recovery ***" ; run boot_recovery ; fi ; fi ; run ab_seed ; if pstore check ; then run boot_recovery ; else run ab_boot ; fi
+active_slot=a
+bootcount=0
+bootlimit=3
+altcount=0
+upgrade_available=0
+part_slot_a=production
+part_slot_b=production_b
+ab_verify=env load && test "$active_slot" = "$ab_want_slot" && test "$altcount" = "$ab_want_altcount"
+ab_seed=if test "$envset" != 1 ; then setenv envset 1 ; saveenv ; fi
+ab_setpart=if test "$active_slot" = b ; then setenv part_default $part_slot_b ; else setenv part_default $part_slot_a ; fi
+ab_boot=run ab_setpart ; echo "*** booting slot $active_slot ($part_default) ***" ; run boot_production ; echo "*** slot $active_slot failed ***" ; reset
+altbootcmd=if test "$altcount" -ge 3 ; then echo "*** A/B exhausted - falling back to recovery ***" ; setenv upgrade_available 0 ; setenv bootcount 0 ; saveenv ; run boot_recovery ; reset ; fi ; if test "$active_slot" = b ; then setenv ab_want_slot a ; else setenv ab_want_slot b ; fi ; setexpr ab_want_altcount $altcount + 1 ; setenv active_slot $ab_want_slot ; setexpr altcount $altcount + 1 ; setenv upgrade_available 0 ; setenv bootcount 0 ; saveenv ; if run ab_verify ; then echo "*** rollback -> slot $active_slot (attempt $altcount) ***" ; run ab_setpart ; run boot_production ; else echo "*** saveenv verify FAILED -> recovery ***" ; run boot_recovery ; fi ; reset
 bootconf=config-mt7988a-bananapi-bpi-r4
 bootconf_base=config-mt7988a-bananapi-bpi-r4
 bootconf_emmc=mt7988a-bananapi-bpi-r4-emmc
 bootconf_extra=
-bootdelay=0
+bootdelay=1
 bootfile=openwrt-mediatek-filogic-bananapi_bpi-r4-initramfs-recovery.itb
 bootfile_bl2=openwrt-mediatek-filogic-bananapi_bpi-r4-emmc-preloader.bin
 bootfile_fip=openwrt-mediatek-filogic-bananapi_bpi-r4-emmc-bl31-uboot.fip
@@ -35,12 +47,12 @@ boot_production=led $bootled_pwr on ; run emmc_read_production && bootm $loadadd
 boot_recovery=led $bootled_rec on ; run emmc_read_recovery && bootm $loadaddr#$bootconf#$bootconf_emmc#$bootconf_extra ; led $bootled_rec off
 boot_emmc=run boot_production ; run boot_recovery
 boot_tftp_forever=led $bootled_rec on ; while true ; do run boot_tftp_recovery ; sleep 1 ; done
-boot_tftp_production=tftpboot $loadaddr $bootfile_upg && env exists replacevol && iminfo $loadaddr && run emmc_write_production ; if env exists noboot ; then else bootm $loadaddr#$bootconf#$bootconf_emmc#$bootconf_extra ; fi
+boot_tftp_production=tftpboot $loadaddr $bootfile_upg && env exists replacevol && iminfo $loadaddr && run emmc_write_both ; if env exists noboot ; then else bootm $loadaddr#$bootconf#$bootconf_emmc#$bootconf_extra ; fi
 boot_tftp_recovery=tftpboot $loadaddr $bootfile && env exists replacevol && iminfo $loadaddr && run emmc_write_recovery ; if env exists noboot ; then else bootm $loadaddr#$bootconf#$bootconf_emmc ; fi
 boot_tftp_write_fip=tftpboot $loadaddr $bootfile_fip && run emmc_write_fip
 boot_tftp_write_bl2=tftpboot $loadaddr $bootfile_bl2 && run emmc_write_bl2
 boot_tftp=tftpboot $loadaddr $bootfile && bootm $loadaddr#$bootconf
-mmc_write_vol=imszb $loadaddr image_size && test 0x$image_size -le 0x$part_size && mmc erase 0x$part_addr 0x$image_size && mmc write $loadaddr 0x$part_addr 0x$image_size
+mmc_write_vol=imszb $loadaddr image_size && test 0x$image_size -le 0x$part_size && mmc erase 0x$part_addr 0x$part_size && mmc write $loadaddr 0x$part_addr 0x$image_size
 mmc_read_vol=mmc read $loadaddr $part_addr 0x100 && imszb $loadaddr image_size && test 0x$image_size -le 0x$part_size && mmc read $loadaddr 0x$part_addr 0x$image_size && setexpr filesize $image_size * 0x200
 part_default=production
 part_recovery=recovery
@@ -50,6 +62,14 @@ emmc_read_recovery=part start mmc 0 $part_recovery part_addr && part size mmc 0 
 emmc_write_bl2=mmc partconf 0 1 1 1 && mmc erase 0x0 0x400 && mmc write $fileaddr 0x0 0x400 ; mmc partconf 0 1 1 0
 emmc_write_fip=mmc erase 0x3400 0x2000 && mmc write $fileaddr 0x3400 0x2000 && mmc erase 0x2000 0x800
 emmc_write_production=part start mmc 0 $part_default part_addr && part size mmc 0 $part_default part_size && run mmc_write_vol
+emmc_write_hdr=mmc erase 0x0 0x40 && mmc write $fileaddr 0x0 0x40
+ubi_read_emmc_install=ubi check emmc_install && ubi read $loadaddr emmc_install
+emmc_init_bl=run ubi_read_emmc_install && setenv fileaddr $loadaddr && run emmc_write_bl2 && setexpr fileaddr $loadaddr + 0x100000 && run emmc_write_fip && setexpr fileaddr $loadaddr + 0x500000 && run emmc_write_hdr
+gr_env=setexpr envaddr $loadaddr + 0x600000 && mmc write $envaddr 0x2000 0x200 && mmc write $envaddr 0x2200 0x200
+gr_slots=ubi read $loadaddr fit && iminfo $loadaddr && setenv part_default $part_slot_a && run emmc_write_production && setenv part_default $part_slot_b && run emmc_write_production
+emmc_erase_cfgstage=if part start mmc 0 cfgstage part_addr && part size mmc 0 cfgstage part_size && mmc erase 0x$part_addr 0x$part_size ; then else echo "*** cfgstage not erased ***" ; fi
+golden_restore=led $bootled_pwr on ; led $bootled_rec on ; echo "*** GOLDEN RESTORE from NAND ***" ; mmc dev 0 && ubi part ubi && run emmc_init_bl && run gr_env && run gr_slots && run emmc_erase_cfgstage && echo "*** restored - rebooting ***" ; reset
+emmc_write_both=setenv part_default $part_slot_a ; run emmc_write_production ; setenv part_default $part_slot_b ; run emmc_write_production ; echo "*** both slots written ***"
 emmc_write_recovery=part start mmc 0 $part_recovery part_addr && part size mmc 0 $part_recovery part_size && run mmc_write_vol
 _init_env=setenv _init_env ; setenv _create_env ; saveenv ; saveenv
 _firstboot=setenv _firstboot ; run _switch_to_menu ; run _init_env ; run boot_first
