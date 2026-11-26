@@ -1142,6 +1142,8 @@ dtb-$(CONFIG_ARCH_MEDIATEK) += \
 	mt7988-spim-nor-rfb.dtb \
 	mt7988-emmc-rfb.dtb \
 	mt7988-sd-rfb.dtb \
+	mt7988a-bananapi-bpi-r4-emmc.dtb \
+	mt7988a-bananapi-bpi-r4-sd.dtb \
 	mt8183-pumpkin.dtb \
 	mt8512-bm1-emmc.dtb \
 	mt8516-pumpkin.dtb \

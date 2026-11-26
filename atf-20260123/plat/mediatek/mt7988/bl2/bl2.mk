@@ -117,7 +117,7 @@ endif # END OF BOOTDEVICE = emmc
 ifeq ($(BOOT_DEVICE),sdmmc)
 $(eval $(call BL2_BOOT_SD))
 BL2_SOURCES		+=	$(MTK_PLAT_SOC)/bl2/bl2_dev_mmc.c
-DEFINES			+=	-DMSDC_INDEX=1
+BL2_CPPFLAGS		+=	-DMSDC_INDEX=1
 DTS_NAME		:=	mt7988
 endif # END OF BOOTDEVICE = sdmmc
 
