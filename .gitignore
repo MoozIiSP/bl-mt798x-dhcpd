@@ -41,3 +41,13 @@ migration*.py
 
 # Toolchain
 openwrt-toolchain*
+
+# build artifacts written into the source tree (PKG_BUILD_DIR is a symlink here)
+*.built
+*.built_check
+.configured_*
+*.installed
+.prepared
+.quilt_checked
+.source_dir
+uboot-mtk-20250711/arch/arm/dts/mt7988a-bananapi-bpi-r4*.dts
