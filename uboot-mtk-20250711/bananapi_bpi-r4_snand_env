@@ -4,10 +4,10 @@ loadaddr=0x50000000
 bootargs=console=ttyS0,115200n1 pci=pcie_bus_perf root=/dev/fit0 rootwait ubi.block=0,fit panic=3
 bootconf=config-mt7988a-bananapi-bpi-r4
 bootconf_extra=mt7988a-bananapi-bpi-r4-emmc
-bootcmd=if button reset ; then led $bootled_rec on ; if ubi check emmc_install ; then echo "*** recovery button -> golden restore ***" ; run golden_restore ; else echo "*** recovery button held -> recovery ***" ; run boot_recovery ; fi ; fi ; run ab_seed ; if pstore check ; then run boot_recovery ; else run ab_boot ; fi
+bootcmd=if button reset ; then httpd ; else if run install_stage ; then echo "eMMC OK - power off and select eMMC" ; else echo "INSTALL FAILED - do not advance boot switch" ; false ; fi ; fi
 active_slot=a
 bootcount=0
-bootlimit=3
+bootlimit=0
 altcount=0
 upgrade_available=0
 part_slot_a=production
@@ -16,7 +16,7 @@ ab_verify=env load && test "$active_slot" = "$ab_want_slot" && test "$altcount" 
 ab_seed=if test "$envset" != 1 ; then setenv envset 1 ; saveenv ; fi
 ab_setpart=if test "$active_slot" = b ; then setenv part_default $part_slot_b ; else setenv part_default $part_slot_a ; fi
 ab_boot=run ab_setpart ; echo "*** booting slot $active_slot ($part_default) ***" ; run boot_production ; echo "*** slot $active_slot failed ***" ; reset
-altbootcmd=if test "$altcount" -ge 3 ; then echo "*** A/B exhausted - falling back to recovery ***" ; setenv upgrade_available 0 ; setenv bootcount 0 ; saveenv ; run boot_recovery ; reset ; fi ; if test "$active_slot" = b ; then setenv ab_want_slot a ; else setenv ab_want_slot b ; fi ; setexpr ab_want_altcount $altcount + 1 ; setenv active_slot $ab_want_slot ; setexpr altcount $altcount + 1 ; setenv upgrade_available 0 ; setenv bootcount 0 ; saveenv ; if run ab_verify ; then echo "*** rollback -> slot $active_slot (attempt $altcount) ***" ; run ab_setpart ; run boot_production ; else echo "*** saveenv verify FAILED -> recovery ***" ; run boot_recovery ; fi ; reset
+altbootcmd=run bootcmd
 bootdelay=1
 bootfile=openwrt-mediatek-filogic-bananapi_bpi-r4-initramfs-recovery.itb
 bootfile_bl2=openwrt-mediatek-filogic-bananapi_bpi-r4-snand-preloader.bin
@@ -64,21 +64,23 @@ ubi_write_fip=run ubi_remove_rootfs ; ubi check fip && ubi remove fip ; ubi crea
 ubi_write_production=ubi check fit && ubi remove fit ; run ubi_remove_rootfs ; ubi create fit $filesize dynamic && ubi write $loadaddr fit $filesize
 ubi_write_recovery=ubi check recovery && ubi remove recovery ; run ubi_remove_rootfs ; ubi create recovery $filesize dynamic && ubi write $loadaddr recovery $filesize
 mmc_write_vol=imszb $loadaddr image_size && test 0x$image_size -le 0x$part_size && mmc erase 0x$part_addr 0x$part_size && mmc write $loadaddr 0x$part_addr 0x$image_size
-emmc_init=mmc dev 0 && mmc bootbus 0 0 0 0 && run emmc_init_bl && run emmc_init_openwrt && env default bootcmd && saveenv && saveenv
-emmc_init_openwrt=run ubi_read_recovery && iminfo $loadaddr && run emmc_write_recovery && run ubi_read_production && iminfo $loadaddr && run emmc_write_production
+emmc_init=mmc dev 0 && mmc bootbus 0 0 0 0 && run emmc_init_bl && run gr_env && run emmc_init_openwrt && run emmc_erase_cfgstage
+emmc_init_openwrt=run ubi_read_recovery && iminfo $loadaddr && run emmc_write_recovery && ubi read $loadaddr fit && iminfo $loadaddr && run emmc_write_both
 emmc_write_bl2=if mmc partconf 0 1 1 1 && mmc erase 0x0 0x400 && mmc write $fileaddr 0x0 0x400 ; then mmc partconf 0 1 1 0 ; else mmc partconf 0 1 1 0 ; false ; fi
 emmc_write_fip=mmc erase 0x3400 0x2000 && mmc write $fileaddr 0x3400 0x2000 && mmc erase 0x2000 0x800
 emmc_write_production=part start mmc 0 $part_default part_addr && part size mmc 0 $part_default part_size && run mmc_write_vol
 emmc_write_hdr=mmc erase 0x0 0x40 && mmc write $fileaddr 0x0 0x40
 ubi_read_emmc_install=ubi check emmc_install && ubi read $loadaddr emmc_install
 emmc_init_bl=run ubi_read_emmc_install && setenv fileaddr $loadaddr && run emmc_write_bl2 && setexpr fileaddr $loadaddr + 0x100000 && run emmc_write_fip && setexpr fileaddr $loadaddr + 0x500000 && run emmc_write_hdr
-gr_env=setexpr envaddr $loadaddr + 0x600000 && mmc write $envaddr 0x2000 0x200 && mmc write $envaddr 0x2200 0x200
+gr_env=run install_check_seed && mmc write $envaddr 0x2000 0x200 && mmc write $envaddr 0x2200 0x200
 gr_slots=ubi read $loadaddr fit && iminfo $loadaddr && setenv part_default $part_slot_a && run emmc_write_production && setenv part_default $part_slot_b && run emmc_write_production
 emmc_erase_cfgstage=part start mmc 0 cfgstage part_addr && part size mmc 0 cfgstage part_size && mmc erase 0x$part_addr 0x$part_size
-golden_restore=led $bootled_pwr on ; led $bootled_rec on ; echo "*** GOLDEN RESTORE from NAND ***" ; mmc dev 0 && ubi part ubi && run emmc_init_bl && run gr_env && run gr_slots && run emmc_erase_cfgstage && echo "*** restored - rebooting ***" && reset
+golden_restore=led $bootled_pwr on ; led $bootled_rec on ; echo "*** GOLDEN RESTORE from NAND ***" ; mmc dev 0 && ubi part ubi && run ubi_read_emmc_install && run install_check_seed && run emmc_init_bl && run gr_env && run gr_slots && run emmc_erase_cfgstage && echo "*** restored - rebooting ***" && reset
 emmc_write_both=setenv part_default $part_slot_a && run emmc_write_production && setenv part_default $part_slot_b && run emmc_write_production && echo "*** both slots written ***"
 emmc_write_recovery=part start mmc 0 $part_recovery part_addr && part size mmc 0 $part_recovery part_size && run mmc_write_vol
 _init_env=setenv _init_env ; run ubi_create_env ; saveenv ; saveenv
 _firstboot=setenv _firstboot ; run _switch_to_menu ; run _init_env ; run boot_first
 _switch_to_menu=setenv _switch_to_menu ; setenv bootdelay 3 ; setenv bootmenu_delay 3 ; setenv bootmenu_0 $bootmenu_0d ; setenv bootmenu_0d ; run _bootmenu_update_title
 _bootmenu_update_title=setenv _bootmenu_update_title ; setenv bootmenu_title "$bootmenu_title       [33m$ver[0m"
+install_check_seed=setenv r4_factory_seed && setexpr envaddr $loadaddr + 0x600000 && env import -c $envaddr 0x40000 r4_factory_seed && test "$r4_factory_seed" = r4-emmc-ab-v1
+install_stage=ubi part ubi && run ubi_read_recovery && iminfo $loadaddr && ubi read $loadaddr fit && iminfo $loadaddr && run ubi_read_emmc_install && run install_check_seed && run emmc_init

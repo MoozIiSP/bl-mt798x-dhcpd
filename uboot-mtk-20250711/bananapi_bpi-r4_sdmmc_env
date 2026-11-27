@@ -2,10 +2,10 @@ ipaddr=192.168.1.10
 serverip=192.168.1.254
 loadaddr=0x50000000
 bootargs=console=ttyS0,115200n1 pci=pcie_bus_perf root=/dev/fit0 rootwait panic=3
-bootcmd=if button reset ; then led $bootled_rec on ; echo "*** recovery button held -> recovery ***" ; run boot_recovery ; fi ; run ab_seed ; if pstore check ; then run boot_recovery ; else run ab_boot ; fi
+bootcmd=if button reset ; then httpd ; else if run install_stage ; then echo "NAND OK - power off, remove SD, select NAND" ; else echo "INSTALL FAILED - do not advance boot switch" ; false ; fi ; fi
 active_slot=a
 bootcount=0
-bootlimit=3
+bootlimit=0
 altcount=0
 upgrade_available=0
 part_slot_a=production
@@ -14,7 +14,7 @@ ab_verify=env load && test "$active_slot" = "$ab_want_slot" && test "$altcount" 
 ab_seed=if test "$envset" != 1 ; then setenv envset 1 ; saveenv ; fi
 ab_setpart=if test "$active_slot" = b ; then setenv part_default $part_slot_b ; else setenv part_default $part_slot_a ; fi
 ab_boot=run ab_setpart ; echo "*** booting slot $active_slot ($part_default) ***" ; run boot_production ; echo "*** slot $active_slot failed ***" ; reset
-altbootcmd=if test "$altcount" -ge 3 ; then echo "*** A/B exhausted - falling back to recovery ***" ; setenv upgrade_available 0 ; setenv bootcount 0 ; saveenv ; run boot_recovery ; reset ; fi ; if test "$active_slot" = b ; then setenv ab_want_slot a ; else setenv ab_want_slot b ; fi ; setexpr ab_want_altcount $altcount + 1 ; setenv active_slot $ab_want_slot ; setexpr altcount $altcount + 1 ; setenv upgrade_available 0 ; setenv bootcount 0 ; saveenv ; if run ab_verify ; then echo "*** rollback -> slot $active_slot (attempt $altcount) ***" ; run ab_setpart ; run boot_production ; else echo "*** saveenv verify FAILED -> recovery ***" ; run boot_recovery ; fi ; reset
+altbootcmd=run bootcmd
 bootconf=config-mt7988a-bananapi-bpi-r4
 bootconf_sd=mt7988a-bananapi-bpi-r4-sd
 bootconf_emmc=mt7988a-bananapi-bpi-r4-emmc
@@ -68,11 +68,13 @@ ubi_init_bl=run sdmmc_read_snand_bl2 && run snand_write_bl2 && run sdmmc_read_sn
 ubi_init_emmc_install=run sdmmc_read_emmc_install && run ubi_write_emmc_install
 ubi_prepare_rootfs=if ubi check rootfs_data ; then else if env exists rootfs_data_max ; then ubi create rootfs_data $rootfs_data_max dynamic || ubi create rootfs_data - dynamic ; else ubi create rootfs_data - dynamic ; fi ; fi
 ubi_remove_rootfs=ubi check rootfs_data && ubi remove rootfs_data
-ubi_write_fip=run ubi_remove_rootfs ; ubi check fip && ubi remove fip ; ubi create fip 0x200000 static ; ubi write $loadaddr fip 0x200000
-ubi_write_emmc_install=ubi check emmc_install && ubi remove emmc_install ; ubi create emmc_install 0x800000 dynamic ; ubi write $loadaddr emmc_install 0x800000
+ubi_write_fip=run ubi_remove_rootfs ; ubi check fip && ubi remove fip ; ubi create fip 0x200000 static && ubi write $loadaddr fip 0x200000
+ubi_write_emmc_install=ubi check emmc_install && ubi remove emmc_install ; ubi create emmc_install 0x800000 dynamic && ubi write $loadaddr emmc_install 0x800000
 ubi_write_production=ubi check fit && ubi remove fit ; run ubi_remove_rootfs ; ubi create fit $filesize dynamic && ubi write $loadaddr fit $filesize
 ubi_write_recovery=ubi check recovery && ubi remove recovery ; run ubi_remove_rootfs ; ubi create recovery $filesize dynamic && ubi write $loadaddr recovery $filesize
 _init_env=setenv _init_env ; setenv _create_env ; saveenv ; saveenv
 _firstboot=setenv _firstboot ; run _switch_to_menu ; run _init_env ; run boot_first
 _switch_to_menu=setenv _switch_to_menu ; setenv bootdelay 3 ; setenv bootmenu_delay 3 ; setenv bootmenu_0 $bootmenu_0d ; setenv bootmenu_0d ; run _bootmenu_update_title
 _bootmenu_update_title=setenv _bootmenu_update_title ; setenv bootmenu_title "$bootmenu_title       [33m$ver[0m"
+install_check_seed=setenv r4_factory_seed && setexpr envaddr $loadaddr + 0x600000 && env import -c $envaddr 0x40000 r4_factory_seed && test "$r4_factory_seed" = r4-emmc-ab-v1
+install_stage=mmc dev 0 && run sdmmc_read_recovery && iminfo $loadaddr && run sdmmc_read_production && iminfo $loadaddr && run sdmmc_read_emmc_install && run install_check_seed && run ubi_init && run ubi_prepare_rootfs

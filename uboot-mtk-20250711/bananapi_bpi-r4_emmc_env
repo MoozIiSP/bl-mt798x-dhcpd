@@ -65,13 +65,15 @@ emmc_write_production=part start mmc 0 $part_default part_addr && part size mmc 
 emmc_write_hdr=mmc erase 0x0 0x40 && mmc write $fileaddr 0x0 0x40
 ubi_read_emmc_install=ubi check emmc_install && ubi read $loadaddr emmc_install
 emmc_init_bl=run ubi_read_emmc_install && setenv fileaddr $loadaddr && run emmc_write_bl2 && setexpr fileaddr $loadaddr + 0x100000 && run emmc_write_fip && setexpr fileaddr $loadaddr + 0x500000 && run emmc_write_hdr
-gr_env=setexpr envaddr $loadaddr + 0x600000 && mmc write $envaddr 0x2000 0x200 && mmc write $envaddr 0x2200 0x200
+gr_env=run install_check_seed && mmc write $envaddr 0x2000 0x200 && mmc write $envaddr 0x2200 0x200
 gr_slots=ubi read $loadaddr fit && iminfo $loadaddr && setenv part_default $part_slot_a && run emmc_write_production && setenv part_default $part_slot_b && run emmc_write_production
 emmc_erase_cfgstage=if part start mmc 0 cfgstage part_addr && part size mmc 0 cfgstage part_size && mmc erase 0x$part_addr 0x$part_size ; then else echo "*** cfgstage not erased ***" ; fi
-golden_restore=led $bootled_pwr on ; led $bootled_rec on ; echo "*** GOLDEN RESTORE from NAND ***" ; mmc dev 0 && ubi part ubi && run emmc_init_bl && run gr_env && run gr_slots && run emmc_erase_cfgstage && echo "*** restored - rebooting ***" ; reset
+golden_restore=led $bootled_pwr on ; led $bootled_rec on ; echo "*** GOLDEN RESTORE from NAND ***" ; mmc dev 0 && ubi part ubi && run ubi_read_emmc_install && run install_check_seed && run emmc_init_bl && run gr_env && run gr_slots && run emmc_erase_cfgstage && echo "*** restored - rebooting ***" ; reset
 emmc_write_both=setenv part_default $part_slot_a ; run emmc_write_production ; setenv part_default $part_slot_b ; run emmc_write_production ; echo "*** both slots written ***"
 emmc_write_recovery=part start mmc 0 $part_recovery part_addr && part size mmc 0 $part_recovery part_size && run mmc_write_vol
 _init_env=setenv _init_env ; setenv _create_env ; saveenv ; saveenv
 _firstboot=setenv _firstboot ; run _switch_to_menu ; run _init_env ; run boot_first
 _switch_to_menu=setenv _switch_to_menu ; setenv bootdelay 3 ; setenv bootmenu_delay 3 ; setenv bootmenu_0 $bootmenu_0d ; setenv bootmenu_0d ; run _bootmenu_update_title
 _bootmenu_update_title=setenv _bootmenu_update_title ; setenv bootmenu_title "$bootmenu_title       [33m$ver[0m"
+r4_factory_seed=r4-emmc-ab-v1
+install_check_seed=setenv r4_factory_seed && setexpr envaddr $loadaddr + 0x600000 && env import -c $envaddr 0x40000 r4_factory_seed && test "$r4_factory_seed" = r4-emmc-ab-v1
