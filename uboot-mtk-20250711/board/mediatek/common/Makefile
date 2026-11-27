@@ -3,6 +3,10 @@
 obj-y += rootdisk.o
 
 ifndef CONFIG_XPL_BUILD
+# Web rescue uses these helpers even without the MediaTek boot menu.
+ifeq ($(CONFIG_WEBUI_FAILSAFE)$(CONFIG_MEDIATEK_BOOTMENU),y)
+obj-y += boot_helper.o image_helper.o
+endif
 obj-$(CONFIG_MEDIATEK_BOOTMENU) += load_data.o upgrade_helper.o boot_helper.o \
 				   untar.o image_helper.o verify_helper.o \
 				   dm_parser.o bootmenu_common.o
