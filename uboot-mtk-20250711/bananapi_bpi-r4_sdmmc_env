@@ -25,11 +25,10 @@ bootfile_upg=openwrt-mediatek-filogic-bananapi_bpi-r4-squashfs-sysupgrade.itb
 bootled_pwr=green:status
 bootled_rec=blue:status
 bootmenu_confirm_return=askenv - Press ENTER to return to menu ; bootmenu 60
-bootmenu_default=0
-bootmenu_delay=0
+bootmenu_default=99
+bootmenu_delay=3
 bootmenu_title=      [0;34m( ( ( [1;39mOpenWrt[0;34m ) ) )  [0;36m[SD card][0m
-bootmenu_0=Initialize environment.=run _firstboot
-bootmenu_0d=Run default boot command.=run boot_default
+bootmenu_0=Run default boot command.=run boot_default
 bootmenu_1=Boot system via TFTP.=run boot_tftp ; run bootmenu_confirm_return
 bootmenu_2=Boot production system from SD card.=run boot_production ; run bootmenu_confirm_return
 bootmenu_3=Boot recovery system from SD card.=run boot_recovery ; run bootmenu_confirm_return
@@ -38,8 +37,7 @@ bootmenu_5=Load recovery system via TFTP then write to SD card.=setenv noboot 1 
 bootmenu_6=[31mInstall bootloader, recovery and production to NAND.[0m=if nand info ; then run ubi_init ; else echo "NAND not detected" ; fi ; run bootmenu_confirm_return
 bootmenu_7=Reboot.=reset
 bootmenu_8=Reset all settings to factory defaults.=run reset_factory ; reset
-boot_first=if button reset ; then led $bootled_rec on ; run boot_tftp_recovery ; setenv flag_recover 1 ; run boot_default ; fi ; bootmenu
-boot_default=if env exists flag_recover ; then else run bootcmd ; fi ; run boot_recovery ; setenv replacevol 1 ; run boot_tftp_forever
+boot_default=run bootcmd ; echo "*** boot failed - dropping to prompt ***"
 boot_production=led $bootled_pwr on ; run sdmmc_read_production && bootm $loadaddr#$bootconf#$bootconf_sd#$bootconf_extra ; led $bootled_pwr off
 boot_recovery=led $bootled_rec on ; run sdmmc_read_recovery && bootm $loadaddr#$bootconf#$bootconf_emmc ; led $bootled_rec off
 boot_sdmmc=run boot_production ; run boot_recovery
@@ -72,9 +70,6 @@ ubi_write_fip=run ubi_remove_rootfs ; ubi check fip && ubi remove fip ; ubi crea
 ubi_write_emmc_install=ubi check emmc_install && ubi remove emmc_install ; ubi create emmc_install 0x800000 dynamic && ubi write $loadaddr emmc_install 0x800000
 ubi_write_production=ubi check fit && ubi remove fit ; run ubi_remove_rootfs ; ubi create fit $filesize dynamic && ubi write $loadaddr fit $filesize
 ubi_write_recovery=ubi check recovery && ubi remove recovery ; run ubi_remove_rootfs ; ubi create recovery $filesize dynamic && ubi write $loadaddr recovery $filesize
-_init_env=setenv _init_env ; setenv _create_env ; saveenv ; saveenv
-_firstboot=setenv _firstboot ; run _switch_to_menu ; run _init_env ; run boot_first
-_switch_to_menu=setenv _switch_to_menu ; setenv bootdelay 3 ; setenv bootmenu_delay 3 ; setenv bootmenu_0 $bootmenu_0d ; setenv bootmenu_0d ; run _bootmenu_update_title
 _bootmenu_update_title=setenv _bootmenu_update_title ; setenv bootmenu_title "$bootmenu_title       [33m$ver[0m"
 install_check_seed=setenv r4_factory_seed && setexpr envaddr $loadaddr + 0x600000 && env import -c $envaddr 0x40000 r4_factory_seed && test "$r4_factory_seed" = r4-emmc-ab-v1
 install_stage=mmc dev 0 && run sdmmc_read_recovery && iminfo $loadaddr && run sdmmc_read_production && iminfo $loadaddr && run sdmmc_read_emmc_install && run install_check_seed && run ubi_init && run ubi_prepare_rootfs
