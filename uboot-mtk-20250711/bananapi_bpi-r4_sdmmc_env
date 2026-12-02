@@ -2,7 +2,7 @@ ipaddr=192.168.1.10
 serverip=192.168.1.254
 loadaddr=0x50000000
 bootargs=console=ttyS0,115200n1 pci=pcie_bus_perf root=/dev/fit0 rootwait panic=3
-bootcmd=if button reset ; then httpd ; else if run nand_provisioned ; then run boot_live ; else if run install_stage ; then echo "*** NAND OK - power off, remove SD, select NAND ***" ; else echo "*** INSTALL FAILED - do not advance boot switch ***" ; false ; fi ; fi ; fi
+bootcmd=run bootmenu
 active_slot=a
 bootcount=0
 bootlimit=0
@@ -19,25 +19,24 @@ bootconf=config-mt7988a-bananapi-bpi-r4
 bootconf_sd=mt7988a-bananapi-bpi-r4-sd
 bootconf_emmc=mt7988a-bananapi-bpi-r4-emmc
 bootconf_extra=
-bootdelay=3
+bootdelay=1
 bootfile=openwrt-mediatek-filogic-bananapi_bpi-r4-initramfs-recovery.itb
 bootfile_upg=openwrt-mediatek-filogic-bananapi_bpi-r4-squashfs-sysupgrade.itb
 bootled_pwr=green:status
 bootled_rec=blue:status
 bootmenu_confirm_return=askenv - Press ENTER to return to menu ; bootmenu 60
-bootmenu_default=99
+bootmenu_default=0
 bootmenu_delay=3
 bootmenu_title=      [0;34m( ( ( [1;39mOpenWrt[0;34m ) ) )  [0;36m[SD card][0m
-bootmenu_0=Run default boot command.=run boot_default
-bootmenu_1=Boot system via TFTP.=run boot_tftp ; run bootmenu_confirm_return
-bootmenu_2=Boot production system from SD card.=run boot_production ; run bootmenu_confirm_return
-bootmenu_3=Boot recovery system from SD card.=run boot_recovery ; run bootmenu_confirm_return
+bootmenu_0=Boot system.=run boot_main
+bootmenu_1=Boot recovery from SD.=run boot_recovery
+bootmenu_2=Force reinstall to NAND (erases it).=run ubi_format ; reset
+bootmenu_3=Reboot.=reset
 bootmenu_4=Load production system via TFTP then write to SD card.=setenv noboot 1 ; setenv replacevol 1 ; run boot_tftp_production ; setenv noboot ; setenv replacevol ; run bootmenu_confirm_return
 bootmenu_5=Load recovery system via TFTP then write to SD card.=setenv noboot 1 ; setenv replacevol 1 ; run boot_tftp_recovery ; setenv noboot ; setenv replacevol ; run bootmenu_confirm_return
 bootmenu_6=[31mInstall bootloader, recovery and production to NAND.[0m=if nand info ; then run ubi_init ; else echo "NAND not detected" ; fi ; run bootmenu_confirm_return
 bootmenu_7=Reboot.=reset
 bootmenu_8=Reset all settings to factory defaults.=run reset_factory ; reset
-boot_default=run bootcmd ; echo "*** boot failed - dropping to prompt ***"
 boot_production=led $bootled_pwr on ; run sdmmc_read_production && bootm $loadaddr#$bootconf#$bootconf_sd#$bootconf_extra ; led $bootled_pwr off
 boot_recovery=led $bootled_rec on ; run sdmmc_read_recovery && bootm $loadaddr#$bootconf#$bootconf_emmc ; led $bootled_rec off
 boot_sdmmc=run boot_production ; run boot_recovery
@@ -76,3 +75,4 @@ install_stage=mmc dev 0 && run sdmmc_read_recovery && iminfo $loadaddr && run sd
 nand_provisioned=ubi part ubi && ubi check emmc_install
 boot_live=echo "*** live from SD (NAND already provisioned) ***" ; setenv part_default $part_slot_a ; run boot_production
 bootmenu_9=Force reinstall to NAND (erases it).=run ubi_format ; reset
+boot_main=if button reset ; then httpd ; else if run nand_provisioned ; then run boot_live ; else if run install_stage ; then echo "*** NAND OK - power off, remove SD, select NAND ***" ; else echo "*** INSTALL FAILED - do not advance boot switch ***" ; false ; fi ; fi ; fi
