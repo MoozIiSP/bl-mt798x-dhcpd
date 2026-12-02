@@ -2,7 +2,7 @@ ipaddr=192.168.1.10
 serverip=192.168.1.254
 loadaddr=0x50000000
 bootargs=console=ttyS0,115200n1 pci=pcie_bus_perf root=/dev/fit0 rootwait panic=3
-bootcmd=if button reset ; then httpd ; else if run install_stage ; then echo "NAND OK - power off, remove SD, select NAND" ; else echo "INSTALL FAILED - do not advance boot switch" ; false ; fi ; fi
+bootcmd=if button reset ; then httpd ; else if run nand_provisioned ; then run boot_live ; else if run install_stage ; then echo "*** NAND OK - power off, remove SD, select NAND ***" ; else echo "*** INSTALL FAILED - do not advance boot switch ***" ; false ; fi ; fi ; fi
 active_slot=a
 bootcount=0
 bootlimit=0
@@ -78,3 +78,6 @@ _switch_to_menu=setenv _switch_to_menu ; setenv bootdelay 3 ; setenv bootmenu_de
 _bootmenu_update_title=setenv _bootmenu_update_title ; setenv bootmenu_title "$bootmenu_title       [33m$ver[0m"
 install_check_seed=setenv r4_factory_seed && setexpr envaddr $loadaddr + 0x600000 && env import -c $envaddr 0x40000 r4_factory_seed && test "$r4_factory_seed" = r4-emmc-ab-v1
 install_stage=mmc dev 0 && run sdmmc_read_recovery && iminfo $loadaddr && run sdmmc_read_production && iminfo $loadaddr && run sdmmc_read_emmc_install && run install_check_seed && run ubi_init && run ubi_prepare_rootfs
+nand_provisioned=if nand info ; then ubi part ubi >/dev/null 2>&1 && ubi check emmc_install ; else false ; fi
+boot_live=echo "*** live from SD (NAND already provisioned) ***" ; run ab_setpart ; run boot_production
+bootmenu_9=Force reinstall to NAND (erases it).=run ubi_format ; reset
