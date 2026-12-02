@@ -50,4 +50,3 @@ openwrt-toolchain*
 .prepared
 .quilt_checked
 .source_dir
-uboot-mtk-20250711/arch/arm/dts/mt7988a-bananapi-bpi-r4*.dts
