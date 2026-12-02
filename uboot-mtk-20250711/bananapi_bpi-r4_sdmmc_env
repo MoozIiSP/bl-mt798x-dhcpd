@@ -2,7 +2,7 @@ ipaddr=192.168.1.10
 serverip=192.168.1.254
 loadaddr=0x50000000
 bootargs=console=ttyS0,115200n1 pci=pcie_bus_perf root=/dev/fit0 rootwait panic=3
-bootcmd=run bootmenu
+bootcmd=bootmenu
 active_slot=a
 bootcount=0
 bootlimit=0
